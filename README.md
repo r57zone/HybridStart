@@ -1,7 +1,7 @@
 [![EN](https://user-images.githubusercontent.com/9499881/33184537-7be87e86-d096-11e7-89bb-f3286f752bc6.png)](https://github.com/r57zone/HybridStart/) **English** | 
 [![RU](https://user-images.githubusercontent.com/9499881/27683795-5b0fbac6-5cd8-11e7-929c-057833e01fb1.png)](README.RU.md) [Русский](README.RU.md)
 
-# HybridStart
+# Hybrid Start
 Hybrid Start menu combining tiles with a classic list of folders and applications. An alternative to the standard Windows Start menu.
 
 ## Features
