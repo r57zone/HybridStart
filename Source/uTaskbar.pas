@@ -27,7 +27,11 @@ const
   WM_START_RECTS = WM_APP + 61;
 
 // True if the taskbar is visible and usable (no fullscreen/presentation).
+// A click-through overlay that only reports QUNS_BUSY is not treated as
+// blocking (see StartButtonExposed).
 // True, если панель задач видима и доступна (не полный экран/презентация).
+// Сквозной оверлей, вызывающий только QUNS_BUSY, не считается блокировкой
+// (см. StartButtonExposed).
 function TaskbarUsable: Boolean;
 
 // Returns the taskbar and Start button rectangles in screen coordinates.
@@ -180,9 +184,38 @@ begin
   Result := True;
   Fn := GetProcAddress(GetModuleHandle('shell32.dll'), 'SHQueryUserNotificationState');
   if Assigned(Fn) and SUCCEEDED(Fn(St)) then
-    // 1=not available, 2=screensaver, 3=fullscreen app, 4=presentation, 5=normal, 6=Direct3D fullscreen, 7=Store app
-    // 1=недоступно, 2=заставка, 3=приложение на весь экран, 4=презентация, 5=обычно, 6=Direct3D на весь экран, 7=Store-приложение
-    Result := St in [1, 5, 7] ;
+    // 1=not present, 2=busy (fullscreen/screensaver), 3=D3D fullscreen, 4=presentation,
+    // 5=accepts notifications (normal), 6=quiet time, 7=Store app
+    // 1=отсутствует, 2=занято (полный экран/заставка), 3=D3D на весь экран, 4=презентация,
+    // 5=обычно, 6=тихое время, 7=Store-приложение
+    Result := St in [1, 5, 7];
+end;
+
+// True when the taskbar window itself is the topmost hit at the Start button
+// center. A transparent topmost overlay (e.g. a software screen dimmer with
+// WS_EX_TRANSPARENT) is skipped by hit-testing, so the Start button stays
+// clickable even though such an overlay makes Windows report QUNS_BUSY.
+// A real fullscreen window covering the taskbar is returned instead and the
+// button is treated as not usable.
+// True, когда в центре кнопки «Пуск» верхним окном является сама панель задач.
+// Прозрачный topmost-оверлей (например, затемнение экрана с WS_EX_TRANSPARENT)
+// при проверке точки пропускается, поэтому кнопка «Пуск» остаётся кликабельной,
+// хотя из-за оверлея Windows сообщает QUNS_BUSY. Настоящее полноэкранное окно
+// поверх панели задач возвращается как верхнее, и кнопка считается недоступной.
+function StartButtonExposed(const AButton: TRect): Boolean;
+var
+  Tray: HWND;
+  Pt: TPoint;
+  Wnd: HWND;
+begin
+  Result := False;
+  if IsRectEmpty(AButton) then Exit;
+  Tray := FindWindow('Shell_TrayWnd', nil);
+  if (Tray = 0) or not IsWindowVisible(Tray) then Exit;
+  Pt.X := (AButton.Left + AButton.Right) div 2;
+  Pt.Y := (AButton.Top + AButton.Bottom) div 2;
+  Wnd := WindowFromPoint(Pt);
+  Result := (Wnd <> 0) and ((Wnd = Tray) or IsChild(Tray, Wnd));
 end;
 
 function UIAButtonRect(ATray: HWND; out R: TRect): Boolean;
@@ -284,7 +317,7 @@ begin
       try
         GTrayResult := Tray;
         GButtonResult := Btn;
-        GResultUsable := Found and TaskbarUsable;
+        GResultUsable := Found and (TaskbarUsable or StartButtonExposed(Btn));
         GResultReady := True;
       finally
         GRectsLock.Leave;
